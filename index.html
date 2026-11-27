@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Pulse｜網站即時數據</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cpath d='M5 17h5l3-8 5 14 3-6h6' fill='none' stroke='%2334d399' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+<!--
+  Pulse：Rex 所有網站的私人即時數據報表。
+  資料在 AgentCNS-hub（Supabase）的 web_events，只有 web_admins 名單裡的帳號讀得到。
+  這個檔案公開沒關係：網址和公開金鑰本來就是給前端用的，沒登入、或登入的不是 Rex，一筆數據都拿不到。
+-->
+<style>
+:root {
+	--bg: #0b0f17;
+	--panel: #121826;
+	--panel-2: #161e2f;
+	--line: rgb(255 255 255 / 0.08);
+	--text: #e8ecf4;
+	--muted: #8b95a8;
+	--dim: #5d677a;
+	--green: #34d399;
+	--blue: #60a5fa;
+	--yellow: #fbbf24;
+	--red: #f87171;
+	--violet: #a78bfa;
+	--radius: 18px;
+	--font: "Noto Sans TC", "PingFang TC", system-ui, sans-serif;
+	--num: "Manrope", "Noto Sans TC", system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: var(--bg); color: var(--text); color-scheme: dark; }
+body { font-family: var(--font); font-size: 14px; line-height: 1.6; -webkit-font-smoothing: antialiased; min-height: 100vh; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--blue); }
+.num { font-family: var(--num); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.muted { color: var(--muted); }
+.dim { color: var(--dim); }
+[hidden] { display: none !important; }
+
+/* ── 登入 ── */
+.login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.login-card { width: min(100%, 380px); padding: 36px 28px; border-radius: 24px; background: var(--panel); border: 1px solid var(--line); text-align: center; }
+.login-logo { width: 52px; height: 52px; margin: 0 auto 16px; border-radius: 14px; display: grid; place-items: center; background: rgb(52 211 153 / 0.12); }
+.login h1 { font-size: 22px; font-weight: 800; }
+.login p { margin-top: 6px; color: var(--muted); font-size: 13.5px; }
+.login-actions { margin-top: 28px; display: grid; gap: 10px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-weight: 700; transition: background .2s, border-color .2s; }
+.btn:hover { border-color: rgb(255 255 255 / 0.2); }
+.btn-primary { background: var(--text); color: var(--bg); border-color: transparent; }
+.btn-primary:hover { background: #fff; }
+.field { width: 100%; height: 46px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); outline: none; }
+.field:focus { border-color: var(--green); }
+.login-or { margin: 6px 0; font-size: 12px; color: var(--dim); }
+.login-msg { margin-top: 14px; font-size: 13px; color: var(--yellow); min-height: 1.4em; }
+
+/* ── 版面 ── */
+.app { max-width: 1440px; margin: 0 auto; padding: 0 16px 48px; }
+@media (min-width: 768px) { .app { padding: 0 28px 64px; } }
+.top { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 0; background: rgb(11 15 23 / 0.86); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; }
+.brand svg { flex-shrink: 0; }
+.site-select { height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.ranges { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+.ranges button { height: 30px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-weight: 600; font-size: 13px; }
+.ranges button[aria-pressed="true"] { background: var(--panel-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.top-right { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 12.5px; }
+.live { display: inline-flex; align-items: center; gap: 8px; color: var(--green); font-weight: 700; }
+.live i { position: relative; width: 8px; height: 8px; border-radius: 99px; background: var(--green); }
+.live i::after { content: ""; position: absolute; inset: -4px; border-radius: 99px; border: 2px solid var(--green); animation: ping 1.8s ease-out infinite; }
+.live.off { color: var(--dim); } .live.off i { background: var(--dim); } .live.off i::after { display: none; }
+@keyframes ping { from { transform: scale(.6); opacity: .8; } to { transform: scale(1.7); opacity: 0; } }
+.link-btn { border: 0; background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+
+.grid { display: grid; gap: 14px; margin-top: 18px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.card { grid-column: span 12; padding: 18px 20px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); min-width: 0; }
+.card h2 { font-size: 13.5px; font-weight: 700; color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.card h2 small { font-weight: 500; color: var(--dim); font-size: 12px; }
+@media (min-width: 900px) {
+	.s3 { grid-column: span 3; } .s4 { grid-column: span 4; } .s5 { grid-column: span 5; } .s6 { grid-column: span 6; } .s7 { grid-column: span 7; } .s8 { grid-column: span 8; }
+}
+
+/* KPI */
+.kpis { grid-column: span 12; display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 700px) { .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .kpis { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+.kpi { padding: 16px 18px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); }
+.kpi span { display: block; font-size: 12.5px; color: var(--muted); }
+.kpi b { display: block; margin-top: 4px; font-size: 28px; font-weight: 800; line-height: 1.15; }
+.kpi small { font-size: 12px; color: var(--dim); }
+.kpi.online { background: linear-gradient(180deg, rgb(52 211 153 / 0.12), rgb(52 211 153 / 0.02)); border-color: rgb(52 211 153 / 0.25); }
+.kpi.online b { color: var(--green); }
+.kpi.goal b { color: var(--yellow); }
+
+/* 圖表 */
+.chart { position: relative; margin-top: 14px; height: 240px; }
+.chart svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.tip { position: absolute; pointer-events: none; padding: 8px 10px; border-radius: 10px; background: #0b0f17; border: 1px solid var(--line); font-size: 12px; white-space: nowrap; transform: translate(-50%, -110%); }
+
+/* 漏斗 */
+.funnel { margin-top: 14px; display: grid; gap: 10px; }
+.fstep { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) 4.5em; align-items: center; gap: 10px; font-size: 13px; }
+.fbar { height: 26px; border-radius: 8px; background: rgb(255 255 255 / 0.04); overflow: hidden; }
+.fbar i { display: block; height: 100%; border-radius: 8px; background: linear-gradient(90deg, var(--blue), var(--violet)); transition: width .6s cubic-bezier(.2,.8,.2,1); min-width: 2px; }
+.fstep b { text-align: right; font-size: 15px; }
+.fstep .drop { grid-column: 2 / 4; margin-top: -6px; font-size: 11.5px; color: var(--dim); }
+.fstep .drop.bad { color: var(--red); }
+
+/* 表格 */
+.table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 13px; }
+.table th { text-align: left; font-weight: 600; color: var(--dim); font-size: 12px; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
+.table td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.table tr:last-child td { border-bottom: 0; }
+.table .r { text-align: right; }
+.table .bar { position: relative; }
+.table .bar i { position: absolute; left: 0; top: 50%; height: 22px; transform: translateY(-50%); border-radius: 6px; background: rgb(96 165 250 / 0.12); z-index: 0; }
+.table .bar span { position: relative; z-index: 1; padding-left: 6px; }
+.scroll-x { overflow-x: auto; }
+.tag { display: inline-block; padding: 0 7px; border-radius: 99px; font-size: 11px; font-weight: 700; background: rgb(255 255 255 / 0.06); color: var(--muted); white-space: nowrap; }
+.tag.cta { background: rgb(251 191 36 / 0.14); color: var(--yellow); }
+.tag.out { background: rgb(167 139 250 / 0.14); color: var(--violet); }
+.tag.ok { background: rgb(52 211 153 / 0.14); color: var(--green); }
+.tag.bad { background: rgb(248 113 113 / 0.14); color: var(--red); }
+.empty { padding: 24px 0 8px; text-align: center; color: var(--dim); font-size: 13px; }
+
+/* 即時動態 */
+.feed { margin-top: 10px; max-height: 520px; overflow-y: auto; display: grid; gap: 2px; }
+.feed-item { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; padding: 8px 6px; border-radius: 10px; font-size: 13px; }
+.feed-item.new { animation: flash 2.4s ease-out; }
+@keyframes flash { from { background: rgb(52 211 153 / 0.16); } to { background: transparent; } }
+.feed-item time { color: var(--dim); font-size: 12px; padding-top: 1px; }
+.feed-item p { overflow-wrap: anywhere; }
+.feed-item small { display: block; color: var(--dim); font-size: 11.5px; }
+
+.pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.pill { padding: 4px 10px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12.5px; }
+.pill b { color: var(--green); margin-left: 4px; }
+
+.depth { margin-top: 12px; display: grid; gap: 8px; }
+.err { margin-top: 18px; padding: 14px 18px; border-radius: 14px; background: rgb(248 113 113 / 0.1); color: var(--red); font-size: 13.5px; }
+</style>
+</head>
+<body>
+
+<!-- 登入畫面 -->
+<section class="login" id="login" hidden>
+	<div class="login-card">
+		<div class="login-logo">
+			<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l3-8 6 15 3-7h8" fill="none" stroke="#34d399" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+		</div>
+		<h1>Pulse</h1>
+		<p>你所有網站的即時數據，只有你看得到</p>
+		<div class="login-actions">
+			<button class="btn btn-primary" id="googleBtn" type="button">用 Google 帳號登入</button>
+			<p class="login-or">或用信箱收驗證碼</p>
+			<form id="otpForm" class="login-actions" style="margin:0">
+				<label class="sr" for="email" hidden>信箱</label>
+				<input class="field" id="email" type="email" placeholder="你的信箱" autocomplete="email" required />
+				<input class="field num" id="code" inputmode="numeric" maxlength="10" placeholder="信裡的驗證碼" hidden />
+				<button class="btn" id="otpBtn" type="submit">寄驗證碼</button>
+			</form>
+		</div>
+		<p class="login-msg" id="loginMsg" role="status"></p>
+	</div>
+</section>
+
+<!-- 報表 -->
+<div class="app" id="app" hidden>
+	<header class="top">
+		<div class="brand">
+			<svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l3-8 6 15 3-7h8" fill="none" stroke="#34d399" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+			Pulse
+		</div>
+		<label hidden for="site">網站</label>
+		<select class="site-select" id="site" aria-label="選擇網站"></select>
+		<div class="ranges" role="group" aria-label="時間範圍">
+			<button type="button" data-range="today" aria-pressed="true">今天</button>
+			<button type="button" data-range="yesterday" aria-pressed="false">昨天</button>
+			<button type="button" data-range="7d" aria-pressed="false">7 天</button>
+			<button type="button" data-range="30d" aria-pressed="false">30 天</button>
+			<button type="button" data-range="season" aria-pressed="false">活動期間</button>
+		</div>
+		<div class="top-right">
+			<span class="live" id="live"><i></i>即時</span>
+			<span class="dim" id="updated">—</span>
+			<button class="link-btn" id="logout" type="button">登出</button>
+		</div>
+	</header>
+
+	<p class="err" id="err" hidden></p>
+
+	<main class="grid">
+		<div class="kpis" id="kpis"></div>
+
+		<section class="card s8" aria-labelledby="h-trend">
+			<h2 id="h-trend">流量趨勢 <span class="legend"><span><i style="background:var(--blue)"></i>瀏覽</span><span><i style="background:var(--green)"></i>訪客</span><span><i style="background:var(--yellow)"></i>CTA 點擊</span></span></h2>
+			<div class="chart" id="chart"></div>
+		</section>
+
+		<section class="card s4" aria-labelledby="h-online">
+			<h2 id="h-online">現在在看哪一頁 <small>近 90 秒</small></h2>
+			<div id="onlinePages"></div>
+			<h2 style="margin-top:18px">裝置</h2>
+			<div id="devices"></div>
+		</section>
+
+		<section class="card s6" aria-labelledby="h-fa">
+			<h2 id="h-fa">直播新星報名漏斗 <small>人次（工作階段）</small></h2>
+			<div class="funnel" id="funnelApply"></div>
+			<div id="applyErrors"></div>
+		</section>
+
+		<section class="card s6" aria-labelledby="h-fl">
+			<h2 id="h-fl">官網洽詢漏斗 <small>人次（工作階段）</small></h2>
+			<div class="funnel" id="funnelLead"></div>
+		</section>
+
+		<section class="card s5" aria-labelledby="h-src">
+			<h2 id="h-src">流量來源</h2>
+			<div id="sources"></div>
+		</section>
+
+		<section class="card s7" aria-labelledby="h-camp">
+			<h2 id="h-camp">廣告活動（UTM） <small>網址帶 utm_campaign 的訪客</small></h2>
+			<div class="scroll-x" id="campaigns"></div>
+		</section>
+
+		<section class="card s7" aria-labelledby="h-clicks">
+			<h2 id="h-clicks">點擊排行</h2>
+			<div class="scroll-x" id="clicks"></div>
+		</section>
+
+		<section class="card s5" aria-labelledby="h-feed">
+			<h2 id="h-feed">即時動態 <small id="feedCount"></small></h2>
+			<div class="feed" id="feed" aria-live="polite"></div>
+		</section>
+
+		<section class="card s6" aria-labelledby="h-sec">
+			<h2 id="h-sec">各區塊有多少人看到 <small>看到的工作階段 ÷ 進入該頁</small></h2>
+			<div id="sections"></div>
+		</section>
+
+		<section class="card s3" aria-labelledby="h-scroll">
+			<h2 id="h-scroll">捲動深度</h2>
+			<div id="scroll"></div>
+		</section>
+
+		<section class="card s3" aria-labelledby="h-city">
+			<h2 id="h-city">城市</h2>
+			<div id="cities"></div>
+		</section>
+
+		<section class="card s12" aria-labelledby="h-pages" style="grid-column: span 12">
+			<h2 id="h-pages">熱門頁面</h2>
+			<div class="scroll-x" id="pages"></div>
+		</section>
+	</main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+(() => {
+	const SUPABASE_URL = 'https://sotawzlesagxkdnpvkkl.supabase.co';
+	const SUPABASE_KEY = 'sb_publishable_jgPIq5fWlLC1O2m0Soppwg_CtR5vVp_';
+	// 活動期間：選「活動期間」時用這段（之後換活動改這裡）
+	const SEASON = { from: '2026-12-03T00:00:00+08:00', to: '2027-01-05T00:00:00+08:00' };
+	const REFRESH_MS = 15000;
+
+	const $ = (id) => document.getElementById(id);
+	const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+		auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'pulse-auth' },
+	});
+
+	const state = { site: localStorage.getItem('pulse-site') || 'crazymike', range: localStorage.getItem('pulse-range') || 'today', data: null, timer: 0, channel: null, loading: false };
+
+	/* ── 文字對照 ── */
+	const EVENT_TEXT = {
+		page_view: '進入頁面', page_leave: '離開', click: '點擊', cta_click: '點了行動按鈕', outbound_click: '點了外部連結',
+		section_view: '看到區塊', scroll: '捲動到', faq_open: '打開常見問題', faq_close: '收起常見問題', form_start: '開始填表單',
+		apply_start: '開始填報名表', apply_submit: '按下報名送出', apply_invalid: '報名表沒填完整', apply_error: '報名送出失敗',
+		apply_success: '報名成功', lead_step: '洽詢表單下一步', lead_success: '洽詢送出成功', lead_error: '洽詢送出失敗', share_click: '按了分享',
+	};
+	const SECTION_TEXT = {
+		top: '首屏', rewards: '獎勵', kol: '示範影片', how: '怎麼報名', wall: '影片牆', timeline: '時程', lottery: '抽獎', faq: '常見問題',
+		host: '主辦單位', apply: '報名表', contact: '洽詢表單', header: '頁首', footer: '頁尾', plans: '合作方案', process: '合作流程',
+		services: '服務', team: '團隊', onestop: '服務流程', brands: '合作品牌', pain: '痛點',
+	};
+	const FIELD_TEXT = { name: '姓名', school: '學校', dept: '科系', email: '信箱', hours: '時數', camera: '露臉', source: '得知管道', videoUrl: '影片連結', attend: '受訓出席', agree: '同意條款' };
+	const DEVICE_TEXT = { mobile: '手機', tablet: '平板', desktop: '電腦' };
+	const sec = (s) => (s ? SECTION_TEXT[s] || s : '');
+	const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US'));
+	const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
+	const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+	const dur = (s) => (s == null ? '—' : s >= 60 ? `${Math.floor(s / 60)} 分 ${Math.round(s % 60)} 秒` : `${Math.round(s)} 秒`);
+	const hhmm = (iso) => new Date(iso).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' });
+
+	/* ── 時間範圍（台灣時間）── */
+	function taipeiMidnight(offsetDays = 0) {
+		const now = new Date();
+		const tw = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
+		const diff = now.getTime() - tw.getTime();
+		tw.setHours(0, 0, 0, 0);
+		tw.setDate(tw.getDate() + offsetDays);
+		return new Date(tw.getTime() + diff);
+	}
+	function rangeDates() {
+		const end = new Date(Date.now() + 60000);
+		switch (state.range) {
+			case 'yesterday': return [taipeiMidnight(-1), taipeiMidnight(0)];
+			case '7d': return [taipeiMidnight(-6), end];
+			case '30d': return [taipeiMidnight(-29), end];
+			case 'season': return [new Date(SEASON.from), new Date(Math.min(Date.parse(SEASON.to), end.getTime()))];
+			default: return [taipeiMidnight(0), end];
+		}
+	}
+
+	/* ── 登入 ── */
+	function showLogin(msg = '') {
+		$('app').hidden = true;
+		$('login').hidden = false;
+		$('loginMsg').textContent = msg;
+	}
+	$('googleBtn').addEventListener('click', async () => {
+		const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } });
+		if (error) $('loginMsg').textContent = error.message;
+	});
+	let otpSent = false;
+	$('otpForm').addEventListener('submit', async (e) => {
+		e.preventDefault();
+		const email = $('email').value.trim();
+		if (!otpSent) {
+			$('otpBtn').disabled = true;
+			const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+			$('otpBtn').disabled = false;
+			if (error) return ($('loginMsg').textContent = '寄不出去：' + error.message);
+			otpSent = true;
+			$('code').hidden = false;
+			$('code').focus();
+			$('otpBtn').textContent = '登入';
+			$('loginMsg').textContent = '驗證碼已寄出，輸入信裡的數字（或直接點信裡的連結）';
+			return;
+		}
+		const { error } = await sb.auth.verifyOtp({ email, token: $('code').value.trim(), type: 'email' });
+		if (error) $('loginMsg').textContent = '驗證碼不對或過期了';
+	});
+	$('logout').addEventListener('click', async () => {
+		await sb.auth.signOut();
+		location.reload();
+	});
+
+	async function enter() {
+		const { data: ok, error } = await sb.rpc('web_is_admin');
+		if (error || !ok) {
+			await sb.auth.signOut();
+			return showLogin('這個帳號沒有權限看報表');
+		}
+		$('login').hidden = true;
+		$('app').hidden = false;
+		await loadSites();
+		bindRanges();
+		subscribe();
+		refresh();
+		clearInterval(state.timer);
+		state.timer = setInterval(() => document.visibilityState === 'visible' && refresh(), REFRESH_MS);
+	}
+
+	let entered = false;
+	sb.auth.onAuthStateChange((event, session) => {
+		if (session && !entered) {
+			entered = true;
+			enter();
+		} else if (!session && event === 'SIGNED_OUT') {
+			entered = false;
+		}
+	});
+	sb.auth.getSession().then(({ data }) => {
+		if (!data.session) showLogin();
+		// 有 session 時由 onAuthStateChange 的 INITIAL_SESSION 進入
+	});
+
+	/* ── 網站與範圍 ── */
+	async function loadSites() {
+		const { data } = await sb.from('web_sites').select('id,name').order('created_at');
+		const sel = $('site');
+		sel.innerHTML = '';
+		(data || []).forEach((s) => {
+			const o = document.createElement('option');
+			o.value = s.id;
+			o.textContent = s.name;
+			sel.appendChild(o);
+		});
+		if (![...sel.options].some((o) => o.value === state.site)) state.site = sel.options[0]?.value || 'crazymike';
+		sel.value = state.site;
+		sel.onchange = () => {
+			state.site = sel.value;
+			localStorage.setItem('pulse-site', state.site);
+			subscribe();
+			refresh();
+		};
+	}
+	function bindRanges() {
+		document.querySelectorAll('[data-range]').forEach((b) => {
+			b.setAttribute('aria-pressed', String(b.dataset.range === state.range));
+			b.onclick = () => {
+				state.range = b.dataset.range;
+				localStorage.setItem('pulse-range', state.range);
+				document.querySelectorAll('[data-range]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+				refresh();
+			};
+		});
+	}
+
+	/* ── 即時：新事件一進來就推到動態，並在 2 秒後重算統計 ── */
+	let debounce = 0;
+	function subscribe() {
+		if (state.channel) sb.removeChannel(state.channel);
+		state.channel = sb
+			.channel('pulse-' + state.site)
+			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'web_events', filter: `site=eq.${state.site}` }, (payload) => {
+				const row = payload.new;
+				if (row.event !== 'heartbeat') prependFeed(row);
+				clearTimeout(debounce);
+				debounce = setTimeout(refresh, 2000);
+			})
+			.subscribe((status) => {
+				$('live').classList.toggle('off', status !== 'SUBSCRIBED');
+			});
+	}
+
+	async function refresh() {
+		if (state.loading) return;
+		state.loading = true;
+		const [from, to] = rangeDates();
+		const { data, error } = await sb.rpc('web_dashboard', { p_site: state.site, p_from: from.toISOString(), p_to: to.toISOString() });
+		state.loading = false;
+		if (error) {
+			$('err').hidden = false;
+			$('err').textContent = '讀取失敗：' + error.message;
+			return;
+		}
+		$('err').hidden = true;
+		state.data = data;
+		render(data);
+		$('updated').textContent = '更新於 ' + new Date().toLocaleTimeString('zh-TW', { hour12: false });
+	}
+
+	/* ── 畫面 ── */
+	function render(d) {
+		const k = d.kpi || {};
+		const kpis = [
+			['online', '現在在線', fmt(d.online_now), '近 90 秒'],
+			['', '訪客', fmt(k.visitors), `新訪客 ${fmt(k.new_visitors)}`],
+			['', '瀏覽數', fmt(k.pageviews), `${fmt(k.sessions)} 次造訪`],
+			['', '平均停留', dur(k.avg_seconds), '畫面在前景的時間'],
+			['', '跳出率', k.bounce_rate == null ? '—' : k.bounce_rate + '%', '只看一頁且沒互動'],
+			['', '行動按鈕點擊', fmt(k.cta_clicks), `全部點擊 ${fmt(k.clicks)}`],
+			['goal', '報名成功', fmt(k.apply_success), '直播新星'],
+			['goal', '洽詢送出', fmt(k.lead_success), '官網表單'],
+		];
+		$('kpis').innerHTML = kpis.map(([c, l, v, s]) => `<div class="kpi ${c}"><span>${l}</span><b class="num">${v}</b><small>${s}</small></div>`).join('');
+
+		drawChart(d.series || [], d.hourly);
+		funnel('funnelApply', d.funnel_apply || []);
+		funnel('funnelLead', d.funnel_lead || []);
+
+		const errs = d.apply_errors || [];
+		$('applyErrors').innerHTML = errs.length
+			? `<h2 style="margin-top:18px">報名表卡在哪一格</h2>` + table(['欄位', '次數'], errs.map((e) => [esc(String(e.fields || '').split(',').map((f) => FIELD_TEXT[f] || f).join('、')), `<span class="num">${fmt(e.n)}</span>`]), [false, true])
+			: '';
+
+		const online = d.online_pages || [];
+		$('onlinePages').innerHTML = online.length
+			? `<div class="pills">${online.map((p) => `<span class="pill">${esc(p.path)}<b class="num">${p.n}</b></span>`).join('')}</div>`
+			: '<p class="empty">目前沒有人在線</p>';
+
+		const dev = d.devices || [];
+		const devTotal = dev.reduce((s, x) => s + x.visitors, 0);
+		$('devices').innerHTML = barRows(dev.map((x) => [DEVICE_TEXT[x.device] || x.device, x.visitors]), devTotal, true);
+
+		const src = d.sources || [];
+		const srcMax = Math.max(1, ...src.map((s) => s.visitors));
+		$('sources').innerHTML = src.length
+			? table(['來源', '訪客', '瀏覽'], src.map((s) => [bar(esc(s.source), s.visitors / srcMax), `<span class="num">${fmt(s.visitors)}</span>`, `<span class="num dim">${fmt(s.views)}</span>`]), [false, true, true])
+			: '<p class="empty">還沒有數據</p>';
+
+		const camp = d.campaigns || [];
+		$('campaigns').innerHTML = camp.length
+			? table(['活動', '素材', '來源', '訪客'], camp.map((c) => [esc(c.campaign), esc(c.content || '—'), esc(c.source || '—'), `<span class="num">${fmt(c.visitors)}</span>`]), [false, false, false, true])
+			: '<p class="empty">還沒有帶 UTM 的訪客。廣告連結記得加上 ?utm_source=instagram&amp;utm_medium=paid&amp;utm_campaign=活動名稱&amp;utm_content=素材名稱</p>';
+
+		const clicks = d.clicks || [];
+		$('clicks').innerHTML = clicks.length
+			? table(['按鈕／連結', '類型', '位置', '頁面', '次數', '人數'], clicks.map((c) => [
+				esc(c.label || '（無文字）'),
+				c.event === 'cta_click' ? '<span class="tag cta">行動</span>' : c.event === 'outbound_click' ? '<span class="tag out">外部</span>' : c.event === 'faq_open' ? '<span class="tag">FAQ</span>' : c.event === 'share_click' ? '<span class="tag ok">分享</span>' : '<span class="tag">點擊</span>',
+				esc(sec(c.section) || '—'), `<span class="dim">${esc(c.path)}</span>`,
+				`<span class="num">${fmt(c.n)}</span>`, `<span class="num dim">${fmt(c.people)}</span>`]), [false, false, false, false, true, true])
+			: '<p class="empty">還沒有點擊</p>';
+
+		const sections = d.sections || [];
+		const byPath = {};
+		sections.forEach((s) => (byPath[s.path] = byPath[s.path] || []).push(s));
+		$('sections').innerHTML = Object.keys(byPath).length
+			? Object.entries(byPath).map(([path, list]) => `<p class="dim" style="margin-top:12px;font-size:12px">${esc(path)}</p>` + barRows(list.map((s) => [sec(s.section), s.rate ?? 0, s.sessions]), 100, false, true)).join('')
+			: '<p class="empty">還沒有數據</p>';
+
+		const sc = d.scroll || [];
+		const scPaths = {};
+		sc.forEach((s) => (scPaths[s.path] = scPaths[s.path] || {})[s.depth] = s.sessions);
+		const pvByPath = Object.fromEntries((d.pages || []).map((p) => [p.path, p.views]));
+		$('scroll').innerHTML = Object.keys(scPaths).length
+			? Object.entries(scPaths).slice(0, 3).map(([path, m]) => `<p class="dim" style="margin-top:12px;font-size:12px">${esc(path)}</p>` + barRows([25, 50, 75, 100].map((n) => [n + '%', m[n] || 0]), Math.max(1, m[25] || 0, pvByPath[path] || 0), true)).join('')
+			: '<p class="empty">還沒有數據</p>';
+
+		const cities = d.cities || [];
+		const cityTotal = cities.reduce((s, x) => s + x.visitors, 0);
+		$('cities').innerHTML = barRows(cities.map((c) => [c.city, c.visitors]), cityTotal, true);
+
+		const pages = d.pages || [];
+		$('pages').innerHTML = pages.length
+			? table(['頁面', '瀏覽', '訪客'], pages.map((p) => [esc(p.path), `<span class="num">${fmt(p.views)}</span>`, `<span class="num dim">${fmt(p.visitors)}</span>`]), [false, true, true])
+			: '<p class="empty">還沒有數據</p>';
+
+		renderFeed(d.recent || []);
+	}
+
+	function table(head, rows, right) {
+		return `<table class="table"><thead><tr>${head.map((h, i) => `<th class="${right[i] ? 'r' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td class="${right[i] ? 'r' : ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+	}
+	function bar(label, ratio) {
+		return `<div class="bar"><i style="width:${Math.max(2, Math.round(ratio * 100))}%"></i><span>${label}</span></div>`;
+	}
+	function barRows(rows, total, showPct, isRate) {
+		if (!rows.length) return '<p class="empty">還沒有數據</p>';
+		return `<div class="depth">${rows.map(([label, v, extra]) => {
+			const p = isRate ? v : pct(v, total);
+			return `<div class="fstep"><span>${esc(label)}</span><span class="fbar"><i style="width:${Math.min(100, Math.max(1, p))}%"></i></span><b class="num" style="font-size:13px">${isRate ? p + '%' : showPct ? fmt(v) : fmt(v)}</b>${showPct && !isRate ? `<span class="drop">${p}%</span>` : ''}${isRate && extra != null ? `<span class="drop">${fmt(extra)} 次</span>` : ''}</div>`;
+		}).join('')}</div>`;
+	}
+
+	function funnel(id, steps) {
+		const first = steps[0]?.n || 0;
+		$(id).innerHTML = steps.map((s, i) => {
+			const prev = i ? steps[i - 1].n : s.n;
+			const rate = pct(s.n, prev);
+			const w = first ? Math.max(1, (s.n / first) * 100) : 1;
+			const drop = i ? `<span class="drop ${rate < 30 && prev > 4 ? 'bad' : ''}">上一步 → 這步 ${rate}%　｜　佔全部 ${pct(s.n, first)}%</span>` : '';
+			return `<div class="fstep"><span>${esc(s.step)}</span><span class="fbar"><i style="width:${w}%"></i></span><b class="num">${fmt(s.n)}</b>${drop}</div>`;
+		}).join('');
+	}
+
+	/* 折線圖（SVG 手繪，不用套件） */
+	function drawChart(series, hourly) {
+		const box = $('chart');
+		const W = box.clientWidth || 600, H = box.clientHeight || 240, P = { l: 34, r: 8, t: 10, b: 24 };
+		if (!series.length) {
+			box.innerHTML = '<p class="empty" style="padding-top:90px">這段時間還沒有流量</p>';
+			return;
+		}
+		const max = Math.max(4, ...series.map((s) => Math.max(s.views, s.visitors, s.cta)));
+		const x = (i) => P.l + (series.length === 1 ? (W - P.l - P.r) / 2 : (i / (series.length - 1)) * (W - P.l - P.r));
+		const y = (v) => H - P.b - (v / max) * (H - P.t - P.b);
+		const line = (key) => series.map((s, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(s[key]).toFixed(1)}`).join('');
+		const area = `${line('views')}L${x(series.length - 1)},${H - P.b}L${x(0)},${H - P.b}Z`;
+		const ticks = [0, 0.5, 1].map((r) => Math.round(max * r));
+		const label = (t) => {
+			const d = new Date(t + 'Z');
+			return hourly ? `${String(d.getUTCHours()).padStart(2, '0')}:00` : `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+		};
+		const step = Math.ceil(series.length / Math.max(2, Math.floor(W / 70)));
+		box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="流量趨勢">
+			<defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#60a5fa" stop-opacity=".28"/><stop offset="1" stop-color="#60a5fa" stop-opacity="0"/></linearGradient></defs>
+			${ticks.map((t) => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(t)}" y2="${y(t)}" stroke="rgba(255,255,255,.06)"/><text x="${P.l - 8}" y="${y(t) + 4}" fill="#5d677a" font-size="11" text-anchor="end">${t}</text>`).join('')}
+			${series.map((s, i) => (i % step === 0 ? `<text x="${x(i)}" y="${H - 6}" fill="#5d677a" font-size="11" text-anchor="middle">${label(s.t)}</text>` : '')).join('')}
+			<path d="${area}" fill="url(#ga)"/>
+			<path d="${line('views')}" fill="none" stroke="#60a5fa" stroke-width="2.2" stroke-linejoin="round"/>
+			<path d="${line('visitors')}" fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round"/>
+			<path d="${line('cta')}" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-dasharray="4 4"/>
+			<line id="cx" y1="${P.t}" y2="${H - P.b}" stroke="rgba(255,255,255,.2)" visibility="hidden"/>
+			<rect x="${P.l}" y="0" width="${W - P.l - P.r}" height="${H}" fill="transparent" id="hit"/>
+		</svg><div class="tip" id="tip" hidden></div>`;
+		const hit = box.querySelector('#hit'), cx = box.querySelector('#cx'), tip = box.querySelector('#tip');
+		hit.addEventListener('pointermove', (e) => {
+			const r = box.getBoundingClientRect();
+			const px = ((e.clientX - r.left) / r.width) * W;
+			const i = Math.max(0, Math.min(series.length - 1, Math.round(((px - P.l) / (W - P.l - P.r)) * (series.length - 1))));
+			const s = series[i];
+			cx.setAttribute('x1', x(i)); cx.setAttribute('x2', x(i)); cx.setAttribute('visibility', 'visible');
+			tip.hidden = false;
+			tip.style.left = Math.min(Math.max((x(i) / W) * r.width, 70), r.width - 70) + 'px';
+			tip.style.top = (y(s.views) / H) * r.height + 'px';
+			tip.innerHTML = `<b>${label(s.t)}</b>　瀏覽 ${s.views}・訪客 ${s.visitors}・CTA ${s.cta}`;
+		});
+		hit.addEventListener('pointerleave', () => { tip.hidden = true; cx.setAttribute('visibility', 'hidden'); });
+	}
+
+	/* 即時動態 */
+	const seen = new Set();
+	function feedText(r) {
+		const what = EVENT_TEXT[r.event] || r.event;
+		let detail = '';
+		if (r.event === 'scroll') detail = `${r.value}%`;
+		else if (r.event === 'section_view') detail = `「${sec(r.section)}」`;
+		else if (r.event === 'page_leave') detail = r.value ? `停留 ${dur(r.value)}` : '';
+		else if (r.event === 'lead_step') detail = `第 ${r.value} 步`;
+		else if (r.label) detail = `「${r.label}」${r.section ? '・' + sec(r.section) : ''}`;
+		const tag = /success/.test(r.event) ? '<span class="tag ok">轉換</span> ' : /error|invalid/.test(r.event) ? '<span class="tag bad">問題</span> ' : r.event === 'cta_click' ? '<span class="tag cta">CTA</span> ' : '';
+		const who = [r.visitor_id ? '訪客 ' + String(r.visitor_id).slice(0, 4) : r.visitor ? '訪客 ' + String(r.visitor).slice(0, 4) : '', DEVICE_TEXT[r.device] || '', r.city || '', r.source || ''].filter(Boolean).join('・');
+		return `${tag}${esc(what)} ${esc(detail)}<small>${esc(r.path)}　${esc(who)}</small>`;
+	}
+	function renderFeed(rows) {
+		const feed = $('feed');
+		if (feed.dataset.ready) return; // 第一次之後改由即時推送新增
+		feed.dataset.ready = '1';
+		feed.innerHTML = rows.length ? '' : '<p class="empty" id="feedEmpty">等第一位訪客進來…</p>';
+		rows.forEach((r) => {
+			const key = r.at + r.event + (r.visitor || '');
+			seen.add(key);
+			feed.insertAdjacentHTML('beforeend', `<div class="feed-item"><time class="num">${hhmm(r.at)}</time><p>${feedText(r)}</p></div>`);
+		});
+	}
+	let liveCount = 0;
+	function prependFeed(r) {
+		const feed = $('feed');
+		$('feedEmpty')?.remove();
+		feed.insertAdjacentHTML('afterbegin', `<div class="feed-item new"><time class="num">${hhmm(r.at)}</time><p>${feedText(r)}</p></div>`);
+		while (feed.children.length > 120) feed.lastElementChild.remove();
+		liveCount += 1;
+		$('feedCount').textContent = `開著這頁後新增 ${liveCount} 筆`;
+	}
+
+	window.addEventListener('resize', () => state.data && drawChart(state.data.series || [], state.data.hourly));
+})();
+</script>
+</body>
+</html>
