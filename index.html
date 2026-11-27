@@ -88,7 +88,7 @@ a { color: var(--blue); }
 /* KPI */
 .kpis { grid-column: span 12; display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 700px) { .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (min-width: 1200px) { .kpis { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .kpi { padding: 16px 18px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); }
 .kpi span { display: block; font-size: 12.5px; color: var(--muted); }
 .kpi b { display: block; margin-top: 4px; font-size: 28px; font-weight: 800; line-height: 1.15; }
@@ -212,7 +212,7 @@ a { color: var(--blue); }
 		</section>
 
 		<section class="card s6" aria-labelledby="h-fa">
-			<h2 id="h-fa">直播新星報名漏斗 <small>人次（工作階段）</small></h2>
+			<h2 id="h-fa">直播新星報名漏斗（/livestar/s1） <small>人次（工作階段）</small></h2>
 			<div class="funnel" id="funnelApply"></div>
 			<div id="applyErrors"></div>
 		</section>
@@ -286,6 +286,7 @@ a { color: var(--blue); }
 		section_view: '看到區塊', scroll: '捲動到', faq_open: '打開常見問題', faq_close: '收起常見問題', form_start: '開始填表單',
 		apply_start: '開始填報名表', apply_submit: '按下報名送出', apply_invalid: '報名表沒填完整', apply_error: '報名送出失敗',
 		apply_success: '報名成功', lead_step: '洽詢表單下一步', lead_success: '洽詢送出成功', lead_error: '洽詢送出失敗', share_click: '按了分享',
+		game_start: '開始玩小遊戲', game_end: '玩完小遊戲', game_share: '分享遊戲成績', game_to_apply: '從遊戲去報名',
 	};
 	const SECTION_TEXT = {
 		top: '首屏', rewards: '獎勵', kol: '示範影片', how: '怎麼報名', wall: '影片牆', timeline: '時程', lottery: '抽獎', faq: '常見問題',
@@ -463,6 +464,8 @@ a { color: var(--blue); }
 			['', '行動按鈕點擊', fmt(k.cta_clicks), `全部點擊 ${fmt(k.clicks)}`],
 			['goal', '報名成功', fmt(k.apply_success), '直播新星'],
 			['goal', '洽詢送出', fmt(k.lead_success), '官網表單'],
+			['', '小遊戲開局', fmt((d.game || {}).starts), `玩完 ${fmt((d.game || {}).ends)}・平均 ${fmt((d.game || {}).avg_orders)} 單`],
+			['', '遊戲→報名', fmt((d.game || {}).to_apply), `分享 ${fmt((d.game || {}).shares)} 次`],
 		];
 		$('kpis').innerHTML = kpis.map(([c, l, v, s]) => `<div class="kpi ${c}"><span>${l}</span><b class="num">${v}</b><small>${s}</small></div>`).join('');
 
