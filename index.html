@@ -144,6 +144,12 @@ a { color: var(--blue); }
 .pill b { color: var(--green); margin-left: 4px; }
 
 .depth { margin-top: 12px; display: grid; gap: 8px; }
+.apps-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+#appsCsv { height: 32px; padding: 0 14px; font-size: 12.5px; color: var(--text); }
+#appsCsv:disabled { opacity: .4; cursor: default; }
+.apps-table td { white-space: nowrap; }
+.apps-table td.wrap { white-space: normal; min-width: 12em; }
+.apps-table small { display: block; color: var(--dim); font-size: 11.5px; }
 .err { margin-top: 18px; padding: 14px 18px; border-radius: 14px; background: rgb(248 113 113 / 0.1); color: var(--red); font-size: 13.5px; }
 </style>
 </head>
@@ -211,13 +217,18 @@ a { color: var(--blue); }
 			<div id="devices"></div>
 		</section>
 
-		<section class="card s6" aria-labelledby="h-fa">
-			<h2 id="h-fa">直播新星報名漏斗（/livestar/s1） <small>人次（工作階段）</small></h2>
+		<section class="card s12" id="appsCard" aria-labelledby="h-apps" style="grid-column: span 12" hidden>
+			<h2 id="h-apps"><span class="apps-head">報名資料 <small id="appsCount"></small></span><button class="btn" id="appsCsv" type="button">下載 CSV</button></h2>
+			<div class="scroll-x" id="apps"></div>
+		</section>
+
+		<section class="card s6" id="faCard" aria-labelledby="h-fa">
+			<h2 id="h-fa">直播新星報名漏斗 <small>人次（工作階段）</small></h2>
 			<div class="funnel" id="funnelApply"></div>
 			<div id="applyErrors"></div>
 		</section>
 
-		<section class="card s6" aria-labelledby="h-fl">
+		<section class="card s6" id="flCard" aria-labelledby="h-fl">
 			<h2 id="h-fl">官網洽詢漏斗 <small>人次（工作階段）</small></h2>
 			<div class="funnel" id="funnelLead"></div>
 		</section>
@@ -278,7 +289,7 @@ a { color: var(--blue); }
 		auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'pulse-auth' },
 	});
 
-	const state = { site: localStorage.getItem('pulse-site') || 'crazymike', range: localStorage.getItem('pulse-range') || 'today', data: null, timer: 0, channel: null, loading: false };
+	const state = { view: localStorage.getItem('pulse-view') || 'crazymike:main', site: 'crazymike', area: 'main', apps: [], appsTotal: 0, range: localStorage.getItem('pulse-range') || 'today', data: null, timer: 0, channel: null, loading: false };
 
 	/* ── 文字對照 ── */
 	const EVENT_TEXT = {
@@ -387,25 +398,49 @@ a { color: var(--blue); }
 	});
 
 	/* ── 網站與範圍 ── */
+	// 一個網站可以拆成幾個「區」分開看（同一份數據，用網址分）
+	const AREAS = {
+		crazymike: [
+			{ area: 'main', label: '瘋狂賣客網站' },
+			{ area: 'livestar', label: '直播新星' },
+		],
+	};
 	async function loadSites() {
 		const { data } = await sb.from('web_sites').select('id,name').order('created_at');
 		const sel = $('site');
 		sel.innerHTML = '';
 		(data || []).forEach((s) => {
-			const o = document.createElement('option');
-			o.value = s.id;
-			o.textContent = s.name;
-			sel.appendChild(o);
+			(AREAS[s.id] || [{ area: 'all', label: s.name }]).forEach((a) => {
+				const o = document.createElement('option');
+				o.value = `${s.id}:${a.area}`;
+				o.textContent = a.label;
+				sel.appendChild(o);
+			});
 		});
-		if (![...sel.options].some((o) => o.value === state.site)) state.site = sel.options[0]?.value || 'crazymike';
-		sel.value = state.site;
+		if (![...sel.options].some((o) => o.value === state.view)) state.view = sel.options[0]?.value || 'crazymike:main';
+		sel.value = state.view;
+		applyView();
 		sel.onchange = () => {
-			state.site = sel.value;
-			localStorage.setItem('pulse-site', state.site);
+			state.view = sel.value;
+			localStorage.setItem('pulse-view', state.view);
+			applyView();
+			$('feed').dataset.ready = '';
+			liveCount = 0;
+			$('feedCount').textContent = '';
 			subscribe();
 			refresh();
 		};
 	}
+	function applyView() {
+		[state.site, state.area] = state.view.split(':');
+		const live = state.area === 'livestar', main = state.area === 'main';
+		$('appsCard').hidden = !live;
+		$('faCard').hidden = main;
+		$('flCard').hidden = live;
+		$('faCard').style.gridColumn = live ? 'span 12' : '';
+		$('flCard').style.gridColumn = main ? 'span 12' : '';
+	}
+	const inArea = (path) => state.area === 'all' || (state.area === 'livestar') === String(path || '').startsWith('/livestar');
 	function bindRanges() {
 		document.querySelectorAll('[data-range]').forEach((b) => {
 			b.setAttribute('aria-pressed', String(b.dataset.range === state.range));
@@ -426,6 +461,7 @@ a { color: var(--blue); }
 			.channel('pulse-' + state.site)
 			.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'web_events', filter: `site=eq.${state.site}` }, (payload) => {
 				const row = payload.new;
+				if (!inArea(row.path)) return;
 				if (row.event !== 'heartbeat') prependFeed(row);
 				clearTimeout(debounce);
 				debounce = setTimeout(refresh, 2000);
@@ -439,8 +475,13 @@ a { color: var(--blue); }
 		if (state.loading) return;
 		state.loading = true;
 		const [from, to] = rangeDates();
-		const { data, error } = await sb.rpc('web_dashboard', { p_site: state.site, p_from: from.toISOString(), p_to: to.toISOString() });
+		const range = { p_site: state.site, p_from: from.toISOString(), p_to: to.toISOString() };
+		const [{ data, error }, apps] = await Promise.all([
+			sb.rpc('web_dashboard', { ...range, p_area: state.area }),
+			state.area === 'livestar' ? sb.rpc('web_applications', range) : Promise.resolve(null),
+		]);
 		state.loading = false;
+		if (apps) renderApps(apps);
 		if (error) {
 			$('err').hidden = false;
 			$('err').textContent = '讀取失敗：' + error.message;
@@ -462,11 +503,14 @@ a { color: var(--blue); }
 			['', '平均停留', dur(k.avg_seconds), '畫面在前景的時間'],
 			['', '跳出率', k.bounce_rate == null ? '—' : k.bounce_rate + '%', '只看一頁且沒互動'],
 			['', '行動按鈕點擊', fmt(k.cta_clicks), `全部點擊 ${fmt(k.clicks)}`],
-			['goal', '報名成功', fmt(k.apply_success), '直播新星'],
-			['goal', '洽詢送出', fmt(k.lead_success), '官網表單'],
-			['', '小遊戲開局', fmt((d.game || {}).starts), `玩完 ${fmt((d.game || {}).ends)}・平均 ${fmt((d.game || {}).avg_orders)} 單`],
-			['', '遊戲→報名', fmt((d.game || {}).to_apply), `分享 ${fmt((d.game || {}).shares)} 次`],
 		];
+		const g = d.game || {};
+		if (state.area !== 'main') kpis.push(
+			['goal', '報名成功', fmt(k.apply_success), `報名資料共 ${fmt(state.appsTotal)} 筆`],
+			['', '小遊戲開局', fmt(g.starts), `玩完 ${fmt(g.ends)}・平均 ${fmt(g.avg_score)} 分`],
+			['', '遊戲→報名', fmt(g.to_apply), `分享 ${fmt(g.shares)} 次・登榜 ${fmt(g.players_joined)} 人`],
+		);
+		if (state.area !== 'livestar') kpis.push(['goal', '洽詢送出', fmt(k.lead_success), '官網表單']);
 		$('kpis').innerHTML = kpis.map(([c, l, v, s]) => `<div class="kpi ${c}"><span>${l}</span><b class="num">${v}</b><small>${s}</small></div>`).join('');
 
 		drawChart(d.series || [], d.hourly);
@@ -533,6 +577,43 @@ a { color: var(--blue); }
 
 		renderFeed(d.recent || []);
 	}
+
+	/* 報名資料 */
+	const when = (iso) => new Date(iso).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' });
+	const clean = (v) => String(v ?? '').replace(/^'/, ''); // 拿掉防公式注入加的單引號
+	function renderApps(res) {
+		if (res.error) {
+			$('apps').innerHTML = `<p class="empty">讀取失敗：${esc(res.error.message)}</p>`;
+			return;
+		}
+		const rows = (res.data && res.data.rows) || [];
+		state.apps = rows;
+		state.appsTotal = (res.data && res.data.total) || 0;
+		$('appsCount').textContent = `這段時間 ${fmt(rows.length)} 筆・全部 ${fmt(state.appsTotal)} 筆`;
+		$('appsCsv').disabled = !rows.length;
+		$('apps').innerHTML = rows.length
+			? `<table class="table apps-table"><thead><tr>${['時間', '姓名', '學校・科系', '學校信箱', '每週時數', '得知管道', '影片', '廣告', '抽獎券'].map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => {
+				const url = clean(r.video_url);
+				const video = /^https:\/\//.test(url) ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">看影片</a>` : '—';
+				return `<tr><td class="num dim">${when(r.created_at)}</td><td>${esc(clean(r.name))}${r.nickname ? `<small>${esc(clean(r.nickname))}</small>` : ''}</td><td class="wrap">${esc(clean(r.school))}<small>${esc(clean(r.dept))}</small></td><td>${esc(clean(r.email))}</td><td>${esc(clean(r.hours))}</td><td>${esc(clean(r.source))}</td><td>${video}</td><td>${r.utm_campaign ? `${esc(clean(r.utm_campaign))}<small>${esc(clean(r.utm_content || r.utm_source || ''))}</small>` : '<span class="dim">—</span>'}</td><td class="num dim">${esc(r.ticket || '—')}</td></tr>`;
+			}).join('')}</tbody></table>`
+			: '<p class="empty">這段時間還沒有人報名（開放報名後，每一筆都會出現在這裡）</p>';
+	}
+	$('appsCsv').addEventListener('click', () => {
+		const cols = [['created_at', '時間'], ['name', '姓名'], ['nickname', '顯示名稱'], ['school', '學校'], ['dept', '科系年級'], ['email', '學校信箱'], ['hours', '每週時數'], ['source', '得知管道'], ['video_url', '影片連結'], ['contact_later', '願意之後聯絡'], ['ticket', '抽獎券'], ['utm_source', 'utm_source'], ['utm_medium', 'utm_medium'], ['utm_campaign', 'utm_campaign'], ['utm_content', 'utm_content'], ['landing_page', '進入頁'], ['referrer', '來源網址']];
+		const cell = (v) => {
+			let t = String(v ?? '');
+			if (/^[=+\-@]/.test(t)) t = "'" + t; // 用 Excel 開也不會被當公式
+			return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+		};
+		const lines = [cols.map((c) => c[1]).join(',')].concat(state.apps.map((r) => cols.map(([k]) => cell(k === 'created_at' ? when(r[k]) : k === 'contact_later' ? (r[k] ? '是' : '否') : clean(r[k]))).join(',')));
+		const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+		const a = document.createElement('a');
+		a.href = URL.createObjectURL(blob);
+		a.download = `直播新星報名_${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' })}.csv`;
+		a.click();
+		setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+	});
 
 	function table(head, rows, right) {
 		return `<table class="table"><thead><tr>${head.map((h, i) => `<th class="${right[i] ? 'r' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td class="${right[i] ? 'r' : ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
