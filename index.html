@@ -218,7 +218,7 @@ a { color: var(--blue); }
 		</section>
 
 		<section class="card s12" id="appsCard" aria-labelledby="h-apps" style="grid-column: span 12" hidden>
-			<h2 id="h-apps"><span class="apps-head">報名資料 <small id="appsCount"></small></span><button class="btn" id="appsCsv" type="button">下載 CSV</button></h2>
+			<h2 id="h-apps"><span class="apps-head">報名名單 <small id="appsCount"></small></span><button class="btn" id="appsCsv" type="button">下載 CSV</button></h2>
 			<div class="scroll-x" id="apps"></div>
 		</section>
 
@@ -506,7 +506,7 @@ a { color: var(--blue); }
 		];
 		const g = d.game || {};
 		if (state.area !== 'main') kpis.push(
-			['goal', '報名成功', fmt(k.apply_success), `報名資料共 ${fmt(state.appsTotal)} 筆`],
+			['goal', '報名成功', fmt(k.apply_success), `完成註冊 ${fmt(state.appsTotal)} 人`],
 			['', '小遊戲開局', fmt(g.starts), `玩完 ${fmt(g.ends)}・平均 ${fmt(g.avg_score)} 分`],
 			['', '遊戲→報名', fmt(g.to_apply), `分享 ${fmt(g.shares)} 次・登榜 ${fmt(g.players_joined)} 人`],
 		);
@@ -581,36 +581,38 @@ a { color: var(--blue); }
 	/* 報名資料 */
 	const when = (iso) => new Date(iso).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' });
 	const clean = (v) => String(v ?? '').replace(/^'/, ''); // 拿掉防公式注入加的單引號
+	const PROVIDER = { line: 'LINE', google: 'Google' };
 	function renderApps(res) {
 		if (res.error) {
 			$('apps').innerHTML = `<p class="empty">讀取失敗：${esc(res.error.message)}</p>`;
 			return;
 		}
-		const rows = (res.data && res.data.rows) || [];
+		const d = res.data || {};
+		const rows = d.rows || [];
 		state.apps = rows;
-		state.appsTotal = (res.data && res.data.total) || 0;
-		$('appsCount').textContent = `這段時間 ${fmt(rows.length)} 筆・全部 ${fmt(state.appsTotal)} 筆`;
+		state.appsTotal = d.total || 0;
+		$('appsCount').textContent = `共 ${fmt(d.total)} 人完成註冊・${fmt(d.videos)} 人交影片｜這段時間新註冊 ${fmt(d.new_in_range)}・交影片 ${fmt(d.videos_in_range)}`;
 		$('appsCsv').disabled = !rows.length;
 		$('apps').innerHTML = rows.length
-			? `<table class="table apps-table"><thead><tr>${['時間', '姓名', '學校・科系', '學校信箱', '每週時數', '得知管道', '影片', '廣告', '抽獎券'].map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => {
+			? `<table class="table apps-table"><thead><tr>${['註冊時間', '姓名', '學校・科系', '聯絡信箱', '登入', '遊戲最高分', '影片', '廣告', '抽獎券'].map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => {
 				const url = clean(r.video_url);
-				const video = /^https:\/\//.test(url) ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">看影片</a>` : '—';
-				return `<tr><td class="num dim">${when(r.created_at)}</td><td>${esc(clean(r.name))}${r.nickname ? `<small>${esc(clean(r.nickname))}</small>` : ''}</td><td class="wrap">${esc(clean(r.school))}<small>${esc(clean(r.dept))}</small></td><td>${esc(clean(r.email))}</td><td>${esc(clean(r.hours))}</td><td>${esc(clean(r.source))}</td><td>${video}</td><td>${r.utm_campaign ? `${esc(clean(r.utm_campaign))}<small>${esc(clean(r.utm_content || r.utm_source || ''))}</small>` : '<span class="dim">—</span>'}</td><td class="num dim">${esc(r.ticket || '—')}</td></tr>`;
+				const video = /^https:\/\//.test(url) ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">看影片</a><small>${when(r.video_at)}</small>` : '<span class="tag">還沒交</span>';
+				return `<tr><td class="num dim">${when(r.joined_at)}</td><td>${esc(clean(r.name))}${r.nickname ? `<small>${esc(clean(r.nickname))}</small>` : ''}</td><td class="wrap">${esc(clean(r.school) || '—')}<small>${esc(clean(r.dept))}</small></td><td>${esc(clean(r.email))}</td><td>${esc(PROVIDER[r.provider] || r.provider || '—')}</td><td class="num">${r.best == null ? '<span class="dim">—</span>' : fmt(r.best)}</td><td>${video}</td><td>${r.utm_campaign ? `${esc(clean(r.utm_campaign))}<small>${esc(clean(r.utm_content || r.utm_source || ''))}</small>` : '<span class="dim">—</span>'}</td><td class="num dim">${esc(r.ticket || '—')}</td></tr>`;
 			}).join('')}</tbody></table>`
-			: '<p class="empty">這段時間還沒有人報名（開放報名後，每一筆都會出現在這裡）</p>';
+			: '<p class="empty">還沒有人完成註冊</p>';
 	}
 	$('appsCsv').addEventListener('click', () => {
-		const cols = [['created_at', '時間'], ['name', '姓名'], ['nickname', '顯示名稱'], ['school', '學校'], ['dept', '科系年級'], ['email', '學校信箱'], ['hours', '每週時數'], ['source', '得知管道'], ['video_url', '影片連結'], ['contact_later', '願意之後聯絡'], ['ticket', '抽獎券'], ['utm_source', 'utm_source'], ['utm_medium', 'utm_medium'], ['utm_campaign', 'utm_campaign'], ['utm_content', 'utm_content'], ['landing_page', '進入頁'], ['referrer', '來源網址']];
+		const cols = [['joined_at', '註冊時間'], ['name', '姓名'], ['nickname', '顯示名稱'], ['school', '學校'], ['dept', '科系年級'], ['email', '聯絡信箱'], ['provider', '登入方式'], ['login_email', '登入帳號信箱'], ['best', '遊戲最高分'], ['video_url', '影片連結'], ['video_at', '交影片時間'], ['ticket', '抽獎券'], ['utm_source', 'utm_source'], ['utm_campaign', 'utm_campaign'], ['utm_content', 'utm_content']];
 		const cell = (v) => {
 			let t = String(v ?? '');
 			if (/^[=+\-@]/.test(t)) t = "'" + t; // 用 Excel 開也不會被當公式
 			return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 		};
-		const lines = [cols.map((c) => c[1]).join(',')].concat(state.apps.map((r) => cols.map(([k]) => cell(k === 'created_at' ? when(r[k]) : k === 'contact_later' ? (r[k] ? '是' : '否') : clean(r[k]))).join(',')));
+		const lines = [cols.map((c) => c[1]).join(',')].concat(state.apps.map((r) => cols.map(([k]) => cell(/_at$/.test(k) ? (r[k] ? when(r[k]) : '') : clean(r[k]))).join(',')));
 		const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
 		const a = document.createElement('a');
 		a.href = URL.createObjectURL(blob);
-		a.download = `直播新星報名_${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' })}.csv`;
+		a.download = `直播新星報名名單_${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' })}.csv`;
 		a.click();
 		setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 	});
