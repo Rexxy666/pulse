@@ -150,6 +150,36 @@ a { color: var(--blue); }
 .apps-table td { white-space: nowrap; }
 .apps-table td.wrap { white-space: normal; min-width: 12em; }
 .apps-table small { display: block; color: var(--dim); font-size: 11.5px; }
+.m-filter { display: inline-flex; gap: 4px; margin-top: 14px; padding: 3px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); }
+.m-filter button { height: 28px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.m-filter button[aria-pressed="true"] { background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.m-grid { margin-top: 16px; display: grid; gap: 18px 12px; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+.m-item { display: grid; justify-items: center; gap: 6px; padding: 10px 4px 8px; border: 0; border-radius: 14px; background: transparent; text-align: center; transition: background .2s; }
+.m-item:hover, .m-item:focus-visible { background: var(--panel-2); outline: none; }
+.m-av { position: relative; width: 64px; height: 64px; }
+.m-av img, .m-av .m-ph { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; background: var(--panel-2); display: grid; place-items: center; font-size: 22px; font-weight: 800; color: var(--muted); }
+.m-av::after { content: ""; position: absolute; right: 1px; bottom: 1px; width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--panel); background: var(--dim); }
+.m-item.ok .m-av img, .m-item.ok .m-av .m-ph { box-shadow: 0 0 0 2px var(--green); }
+.m-item.ok .m-av::after { background: var(--green); }
+.m-name { max-width: 100%; font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-sub { max-width: 100%; margin-top: -6px; font-size: 11.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog.m-dlg { margin: auto; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--line); border-radius: 22px; background: var(--panel); color: var(--text); }
+dialog.m-dlg::backdrop { background: rgb(0 0 0 / .55); backdrop-filter: blur(4px); }
+.m-dlg-in { padding: 24px; }
+.m-head { display: flex; align-items: center; gap: 16px; }
+.m-head img, .m-head .m-ph { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; background: var(--panel-2); display: grid; place-items: center; font-size: 26px; font-weight: 800; color: var(--muted); flex-shrink: 0; }
+.m-head h3 { font-size: 20px; font-weight: 800; line-height: 1.3; }
+.m-head p { color: var(--muted); font-size: 13px; }
+.m-x { margin-left: auto; align-self: flex-start; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel-2); font-size: 18px; line-height: 1; }
+.m-status { margin-top: 18px; padding: 14px 16px; border-radius: 14px; background: var(--panel-2); display: grid; gap: 6px; }
+.m-status b { font-size: 15px; }
+.m-status.ok { background: rgb(52 211 153 / .1); } .m-status.ok b { color: var(--green); }
+.m-sec { margin-top: 18px; font-size: 12px; font-weight: 700; color: var(--dim); }
+.m-kv { margin-top: 6px; display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 7px 12px; font-size: 13.5px; }
+.m-kv dt { color: var(--muted); }
+.m-kv dd { overflow-wrap: anywhere; }
+.m-vid { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.m-vid:last-child { border-bottom: 0; }
 .err { margin-top: 18px; padding: 14px 18px; border-radius: 14px; background: rgb(248 113 113 / 0.1); color: var(--red); font-size: 13.5px; }
 </style>
 </head>
@@ -218,8 +248,14 @@ a { color: var(--blue); }
 		</section>
 
 		<section class="card s12" id="appsCard" aria-labelledby="h-apps" style="grid-column: span 12" hidden>
-			<h2 id="h-apps"><span class="apps-head">報名名單 <small id="appsCount"></small></span><button class="btn" id="appsCsv" type="button">下載 CSV</button></h2>
-			<div class="scroll-x" id="apps"></div>
+			<h2 id="h-apps"><span class="apps-head">報名者 <small id="appsCount"></small></span><button class="btn" id="appsCsv" type="button">下載 CSV</button></h2>
+			<div class="m-filter" role="group" aria-label="篩選報名者">
+				<button type="button" data-mf="all" aria-pressed="true">全部</button>
+				<button type="button" data-mf="done" aria-pressed="false">已交影片</button>
+				<button type="button" data-mf="todo" aria-pressed="false">還沒交</button>
+			</div>
+			<div id="apps"></div>
+			<dialog class="m-dlg" id="mDlg" aria-labelledby="mName"><div class="m-dlg-in" id="mBody"></div></dialog>
 		</section>
 
 		<section class="card s6" id="faCard" aria-labelledby="h-fa">
@@ -582,25 +618,57 @@ a { color: var(--blue); }
 	const when = (iso) => new Date(iso).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' });
 	const clean = (v) => String(v ?? '').replace(/^'/, ''); // 拿掉防公式注入加的單引號
 	const PROVIDER = { line: 'LINE', google: 'Google' };
+	const submitted = (r) => Boolean(r.video_url) || (r.applies || []).length > 0;
+	const initial = (r) => esc(Array.from(clean(r.nickname || r.name || r.display_name || '?'))[0] || '?');
+	const avatar = (r) => (/^https:\/\//.test(r.avatar_url || '') ? `<img src="${esc(r.avatar_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;m-ph&quot;>${initial(r)}</span>'">` : `<span class="m-ph">${initial(r)}</span>`);
+	let mFilter = 'all';
+	document.querySelectorAll('[data-mf]').forEach((b) => b.addEventListener('click', () => {
+		mFilter = b.dataset.mf;
+		document.querySelectorAll('[data-mf]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+		drawMembers();
+	}));
 	function renderApps(res) {
 		if (res.error) {
 			$('apps').innerHTML = `<p class="empty">讀取失敗：${esc(res.error.message)}</p>`;
 			return;
 		}
 		const d = res.data || {};
-		const rows = d.rows || [];
-		state.apps = rows;
+		state.apps = d.rows || [];
 		state.appsTotal = d.total || 0;
 		$('appsCount').textContent = `共 ${fmt(d.total)} 人完成註冊・${fmt(d.videos)} 人交影片｜這段時間新註冊 ${fmt(d.new_in_range)}・交影片 ${fmt(d.videos_in_range)}`;
-		$('appsCsv').disabled = !rows.length;
-		$('apps').innerHTML = rows.length
-			? `<table class="table apps-table"><thead><tr>${['註冊時間', '姓名', '學校・科系', '聯絡信箱', '登入', '遊戲最高分', '影片', '廣告', '抽獎券'].map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => {
-				const url = clean(r.video_url);
-				const video = /^https:\/\//.test(url) ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">看影片</a><small>${when(r.video_at)}</small>` : '<span class="tag">還沒交</span>';
-				return `<tr><td class="num dim">${when(r.joined_at)}</td><td>${esc(clean(r.name))}${r.nickname ? `<small>${esc(clean(r.nickname))}</small>` : ''}</td><td class="wrap">${esc(clean(r.school) || '—')}<small>${esc(clean(r.dept))}</small></td><td>${esc(clean(r.email))}</td><td>${esc(PROVIDER[r.provider] || r.provider || '—')}</td><td class="num">${r.best == null ? '<span class="dim">—</span>' : fmt(r.best)}</td><td>${video}</td><td>${r.utm_campaign ? `${esc(clean(r.utm_campaign))}<small>${esc(clean(r.utm_content || r.utm_source || ''))}</small>` : '<span class="dim">—</span>'}</td><td class="num dim">${esc(r.ticket || '—')}</td></tr>`;
-			}).join('')}</tbody></table>`
-			: '<p class="empty">還沒有人完成註冊</p>';
+		$('appsCsv').disabled = !state.apps.length;
+		const done = state.apps.filter(submitted).length;
+		const labels = { all: `全部 ${state.apps.length}`, done: `已交影片 ${done}`, todo: `還沒交 ${state.apps.length - done}` };
+		document.querySelectorAll('[data-mf]').forEach((b) => (b.textContent = labels[b.dataset.mf]));
+		drawMembers();
 	}
+	function drawMembers() {
+		const list = state.apps.map((r, i) => [r, i]).filter(([r]) => mFilter === 'all' || (mFilter === 'done') === submitted(r));
+		$('apps').innerHTML = list.length
+			? `<div class="m-grid">${list.map(([r, i]) => `<button type="button" class="m-item ${submitted(r) ? 'ok' : ''}" data-mi="${i}" aria-label="${esc(clean(r.name))}，${submitted(r) ? '已交影片' : '還沒交影片'}"><span class="m-av">${avatar(r)}</span><span class="m-name">${esc(clean(r.nickname || r.name))}</span><span class="m-sub">${esc(clean(r.school) || '—')}</span></button>`).join('')}</div>`
+			: `<p class="empty">${state.apps.length ? '這個分類沒有人' : '還沒有人完成註冊'}</p>`;
+		$('apps').querySelectorAll('[data-mi]').forEach((b) => b.addEventListener('click', () => openMember(state.apps[+b.dataset.mi])));
+	}
+	function openMember(r) {
+		const ok = submitted(r);
+		const vids = r.videos || [];
+		const applies = r.applies || [];
+		const kv = (rows) => `<dl class="m-kv">${rows.filter(([, v]) => v !== '' && v != null).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+		const link = (u) => (/^https:\/\//.test(clean(u)) ? `<a href="${esc(clean(u))}" target="_blank" rel="noopener noreferrer">看影片</a>` : '<span class="dim">—</span>');
+		const latest = applies[0];
+		$('mBody').innerHTML = `
+			<div class="m-head">${avatar(r)}<div><h3 id="mName">${esc(clean(r.name))}</h3><p>${esc(clean(r.nickname))}${r.display_name && r.display_name !== r.nickname ? `・${PROVIDER[r.provider] || ''} 名稱 ${esc(r.display_name)}` : ''}</p></div><button type="button" class="m-x" data-close aria-label="關閉">×</button></div>
+			<div class="m-status ${ok ? 'ok' : ''}"><b>${ok ? '已交影片' : '還沒交影片'}</b><span class="muted" style="font-size:13px">${ok ? `最後一次交：${r.video_at ? when(r.video_at) : latest ? when(latest.at) : '—'}${latest && latest.status ? `・審核狀態：${esc(latest.status)}` : ''}` : `註冊於 ${when(r.joined_at)}，還沒送出海選影片`}</span>${ok && r.video_url ? `<span>${link(r.video_url)}</span>` : ''}</div>
+			<p class="m-sec">基本資料</p>
+			${kv([['學校', esc(clean(r.school))], ['科系／在做什麼', esc(clean(r.dept))], ['聯絡信箱', r.email ? `<a href="mailto:${esc(clean(r.email))}">${esc(clean(r.email))}</a>` : ''], ['登入方式', esc(PROVIDER[r.provider] || r.provider || '')], ['登入帳號信箱', esc(r.login_email || '')], ['註冊時間', when(r.joined_at)], ['最後上線', r.last_seen_at ? when(r.last_seen_at) : '']])}
+			<p class="m-sec">直播間爆單</p>
+			${kv([['玩完場數', fmt(r.runs || 0)], ['最高分', r.best == null ? '還沒有成績' : fmt(r.best)], ['最高到第幾場', r.best_level == null ? '' : `第 ${r.best_level} 場`]])}
+			${vids.length > 1 || applies.length ? `<p class="m-sec">繳交紀錄</p>${(vids.length ? vids : applies).map((v) => `<div class="m-vid"><span class="num dim">${when(v.at)}</span><span class="num">${esc(v.ticket || '—')}</span>${v.url !== undefined ? link(v.url) : `<span class="tag">${esc(v.status || '已送出')}</span>`}</div>`).join('')}` : ''}
+			${r.utm_campaign || r.utm_source ? `<p class="m-sec">從哪來</p>${kv([['廣告活動', esc(clean(r.utm_campaign))], ['素材', esc(clean(r.utm_content))], ['來源', esc(clean(r.utm_source))]])}` : ''}`;
+		$('mBody').querySelector('[data-close]').onclick = () => $('mDlg').close();
+		$('mDlg').showModal();
+	}
+	$('mDlg').addEventListener('click', (e) => { if (e.target === $('mDlg')) $('mDlg').close(); });
 	$('appsCsv').addEventListener('click', () => {
 		const cols = [['joined_at', '註冊時間'], ['name', '姓名'], ['nickname', '顯示名稱'], ['school', '學校'], ['dept', '科系年級'], ['email', '聯絡信箱'], ['provider', '登入方式'], ['login_email', '登入帳號信箱'], ['best', '遊戲最高分'], ['video_url', '影片連結'], ['video_at', '交影片時間'], ['ticket', '抽獎券'], ['utm_source', 'utm_source'], ['utm_campaign', 'utm_campaign'], ['utm_content', 'utm_content']];
 		const cell = (v) => {
