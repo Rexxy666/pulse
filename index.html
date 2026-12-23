@@ -163,6 +163,20 @@ a { color: var(--blue); }
 .m-item.ok .m-av::after { background: var(--green); }
 .m-name { max-width: 100%; font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-sub { max-width: 100%; margin-top: -6px; font-size: 11.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 小虎評估作答紀錄 */
+#evCsv { white-space: nowrap; flex-shrink: 0; }
+.ev-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.ev-chk { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.ev-list { margin-top: 16px; max-height: 620px; overflow-y: auto; border-top: 1px solid var(--line); }
+.ev-row { display: grid; gap: 4px 20px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.ev-row:last-child { border-bottom: 0; }
+.ev-row small { font-size: 12px; color: var(--dim); }
+.ev-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; align-content: start; }
+.ev-meta b { flex-basis: 100%; font-size: 14px; }
+.ev-ans { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); gap: 3px 10px; font-size: 13.5px; }
+.ev-ans dt { color: var(--dim); }
+@media (min-width: 700px) { .ev-row { grid-template-columns: 250px minmax(0, 1fr); } .ev-ans { grid-template-columns: 3.2em minmax(0, 1fr) 3.2em minmax(0, 1fr); } }
+
 dialog.m-dlg { margin: auto; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--line); border-radius: 22px; background: var(--panel); color: var(--text); }
 dialog.m-dlg::backdrop { background: rgb(0 0 0 / .55); backdrop-filter: blur(4px); }
 .m-dlg-in { padding: 24px; }
@@ -269,6 +283,19 @@ dialog.m-dlg::backdrop { background: rgb(0 0 0 / .55); backdrop-filter: blur(4px
 			<div class="funnel" id="funnelLead"></div>
 		</section>
 
+		<section class="card s12" id="evCard" aria-labelledby="h-ev" style="grid-column: span 12" hidden>
+			<h2 id="h-ev"><span class="apps-head">小虎評估作答 <small>不含姓名、電話、Email 和自己打的字</small></span><button class="btn" id="evCsv" type="button">下載 CSV</button></h2>
+			<div class="ev-top">
+				<div class="m-filter" role="group" aria-label="篩選作答">
+					<button type="button" data-ef="left" aria-pressed="true">沒送出</button>
+					<button type="button" data-ef="sent" aria-pressed="false">已送出</button>
+				</div>
+				<label class="ev-chk"><input type="checkbox" id="evAll" /> 也顯示國外和常訪（6 次以上，多半是自己人）</label>
+			</div>
+			<div id="evStops"></div>
+			<div class="ev-list" id="evList"></div>
+		</section>
+
 		<section class="card s5" aria-labelledby="h-src">
 			<h2 id="h-src">流量來源</h2>
 			<div id="sources"></div>
@@ -332,7 +359,8 @@ dialog.m-dlg::backdrop { background: rgb(0 0 0 / .55); backdrop-filter: blur(4px
 		page_view: '進入頁面', page_leave: '離開', click: '點擊', cta_click: '點了行動按鈕', outbound_click: '點了外部連結',
 		section_view: '看到區塊', scroll: '捲動到', faq_open: '打開常見問題', faq_close: '收起常見問題', form_start: '開始填表單',
 		apply_start: '開始填報名表', apply_submit: '按下報名送出', apply_invalid: '報名表沒填完整', apply_error: '報名送出失敗',
-		apply_success: '報名成功', lead_step: '洽詢表單下一步', lead_success: '洽詢送出成功', lead_error: '洽詢送出失敗', share_click: '按了分享',
+		apply_success: '報名成功', lead_step: '洽詢表單下一步', lead_success: '洽詢送出成功', lead_error: '洽詢送出失敗', lead_invalid: '聯絡資料沒填完整',
+		eval_start: '打開小虎評估', eval_step: '小虎評估看到第幾題', eval_view: '看到評估結果', eval_progress: '小虎評估作答', share_click: '按了分享',
 		game_start: '開始玩小遊戲', game_end: '玩完小遊戲', game_share: '分享遊戲成績', game_to_apply: '從遊戲去報名',
 	};
 	const SECTION_TEXT = {
@@ -341,6 +369,9 @@ dialog.m-dlg::backdrop { background: rgb(0 0 0 / .55); backdrop-filter: blur(4px
 		services: '服務', team: '團隊', onestop: '服務流程', brands: '合作品牌', pain: '痛點',
 	};
 	const FIELD_TEXT = { name: '姓名', school: '學校', dept: '科系', email: '信箱', hours: '時數', camera: '露臉', source: '得知管道', videoUrl: '影片連結', attend: '受訓出席', agree: '同意條款' };
+	// 小虎評估的題目（官網 LeadForm.tsx 的 choiceSteps）；有新題目沒列在這裡時，直接顯示欄位名
+	const EVAL_FIELDS = { category: '品類', channels: '通路', revenue: '營收', price: '售價', pains: '痛點', ready: '條件', needs: '協助' };
+	const STOP_TEXT = { ...Object.fromEntries(Object.keys(EVAL_FIELDS).map((k, i) => [k, `第 ${i + 1} 題 ${EVAL_FIELDS[k]}`])), result: '評估結果', contact: '填聯絡資料' };
 	const DEVICE_TEXT = { mobile: '手機', tablet: '平板', desktop: '電腦' };
 	const sec = (s) => (s ? SECTION_TEXT[s] || s : '');
 	const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US'));
@@ -473,6 +504,7 @@ dialog.m-dlg::backdrop { background: rgb(0 0 0 / .55); backdrop-filter: blur(4px
 		$('appsCard').hidden = !live;
 		$('faCard').hidden = main;
 		$('flCard').hidden = live;
+		$('evCard').hidden = !(main && state.site === 'crazymike');
 		$('faCard').style.gridColumn = live ? 'span 12' : '';
 		$('flCard').style.gridColumn = main ? 'span 12' : '';
 	}
@@ -512,12 +544,14 @@ dialog.m-dlg::backdrop { background: rgb(0 0 0 / .55); backdrop-filter: blur(4px
 		state.loading = true;
 		const [from, to] = rangeDates();
 		const range = { p_site: state.site, p_from: from.toISOString(), p_to: to.toISOString() };
-		const [{ data, error }, apps] = await Promise.all([
+		const [{ data, error }, apps, evals] = await Promise.all([
 			sb.rpc('web_dashboard', { ...range, p_area: state.area }),
 			state.area === 'livestar' ? sb.rpc('web_applications', range) : Promise.resolve(null),
+			$('evCard').hidden ? Promise.resolve(null) : loadEvals(from, to),
 		]);
 		state.loading = false;
 		if (apps) renderApps(apps);
+		if (evals) renderEvals(evals);
 		if (error) {
 			$('err').hidden = false;
 			$('err').textContent = '讀取失敗：' + error.message;
@@ -614,6 +648,103 @@ dialog.m-dlg::backdrop { background: rgb(0 0 0 / .55); backdrop-filter: blur(4px
 		renderFeed(d.recent || []);
 	}
 
+	/* 小虎評估作答：官網每換一題送一筆 eval_progress，同一個 run 以最後一筆為準。
+	   直接讀 web_events（只有 web_admins 讀得到），不另外開資料庫函式。 */
+	const EVAL_EVENTS = ['eval_progress', 'lead_invalid', 'lead_error', 'lead_success'];
+	const EVAL_META = ['run', 'state', 'reached', 'total', 'typed'];
+	const PAGE = 1000, MAX_PAGES = 10;
+	const visits = {}; // 訪客編號 → 來過幾次
+	let evalRuns = [], evalCut = false, evFilter = 'left';
+
+	async function loadEvals(from, to) {
+		const rows = [];
+		let cut = false;
+		for (let i = 0; i < MAX_PAGES; i++) {
+			const { data, error } = await sb.from('web_events')
+				.select('id,at,visitor_id,session_id,event,label,value,props,source,utm_campaign,utm_content,device,country,city')
+				.eq('site', state.site).in('event', EVAL_EVENTS)
+				.gte('at', from.toISOString()).lt('at', to.toISOString())
+				.order('at', { ascending: false }).order('id', { ascending: false }).range(i * PAGE, (i + 1) * PAGE - 1);
+			if (error) return { error };
+			rows.push(...data);
+			if (data.length < PAGE) break;
+			cut = i === MAX_PAGES - 1;
+		}
+		const runs = new Map(), sent = {}, problem = {};
+		rows.forEach((r) => {
+			if (r.event === 'eval_progress') {
+				const key = r.visitor_id + '.' + r.props?.run;
+				if (!runs.has(key)) runs.set(key, r); // 由新到舊，第一筆就是最後狀態
+			} else if (r.event === 'lead_success') sent[r.session_id] = true;
+			else problem[r.session_id] = problem[r.session_id] || r.event;
+		});
+		const list = [...runs.values()].map((r) => ({ ...r, sent: r.props.state === 'sent' || Boolean(sent[r.session_id]), problem: problem[r.session_id] }));
+		const ask = [...new Set(list.map((r) => r.visitor_id))].filter((v) => !(v in visits));
+		await Promise.all(ask.map(async (v) => {
+			const { count, error } = await sb.from('web_events').select('id', { count: 'exact', head: true })
+				.eq('site', state.site).eq('visitor_id', v).eq('event', 'page_view').eq('props->>newSession', 'true');
+			if (!error) visits[v] = count || 0;
+		}));
+		return { list, cut };
+	}
+	const isOutside = (r) => (r.country && r.country !== 'TW') || (visits[r.visitor_id] || 0) >= 6;
+	const evalAnswers = (r) => {
+		const p = r.props || {};
+		const keys = [...Object.keys(EVAL_FIELDS), ...Object.keys(p).filter((k) => !EVAL_FIELDS[k] && !EVAL_META.includes(k))];
+		return keys.filter((k) => p[k]).map((k) => [EVAL_FIELDS[k] || k, String(p[k]).split('|').join('、')]);
+	};
+	const evalShown = () => evalRuns.filter((r) => (evFilter === 'sent') === r.sent && ($('evAll').checked || !isOutside(r)));
+	function renderEvals(res) {
+		if (res.error) {
+			$('evStops').innerHTML = '';
+			$('evList').innerHTML = `<p class="empty">讀取失敗：${esc(res.error.message)}</p>`;
+			return;
+		}
+		evalRuns = res.list;
+		evalCut = res.cut;
+		drawEvals();
+	}
+	function drawEvals() {
+		const base = evalRuns.filter((r) => $('evAll').checked || !isOutside(r));
+		const n = { left: base.filter((r) => !r.sent).length, sent: base.filter((r) => r.sent).length };
+		document.querySelectorAll('[data-ef]').forEach((b) => (b.textContent = `${b.dataset.ef === 'left' ? '沒送出' : '已送出'} ${n[b.dataset.ef]}`));
+		const list = evalShown();
+		const hidden = evalRuns.length - base.length;
+		const stops = {};
+		if (evFilter === 'left') list.forEach((r) => (stops[r.label] = (stops[r.label] || 0) + 1));
+		const order = [...Object.keys(STOP_TEXT), ...Object.keys(stops).filter((k) => !STOP_TEXT[k])];
+		$('evStops').innerHTML = Object.keys(stops).length
+			? `<p class="dim" style="margin-top:14px;font-size:12px">停在哪裡（份數）${evalCut ? '　資料太多，只算最近一萬筆紀錄' : ''}</p>` + barRows(order.filter((k) => stops[k]).map((k) => [STOP_TEXT[k] || k, stops[k]]), list.length, true)
+			: '';
+		$('evList').innerHTML = list.length ? list.slice(0, 200).map((r) => {
+			const ans = evalAnswers(r);
+			const live = !r.sent && r.props.state === 'open' && Date.now() - Date.parse(r.at) < 3 * 60000;
+			const tags = [
+				live && '<span class="tag ok">可能還在作答</span>',
+				!r.sent && r.problem === 'lead_error' && '<span class="tag bad">按了送出但失敗</span>',
+				!r.sent && r.problem === 'lead_invalid' && '<span class="tag bad">按了送出，資料沒填完整</span>',
+				r.props.typed && '<span class="tag">有自己打字</span>',
+				(visits[r.visitor_id] || 0) >= 6 && `<span class="tag">來過 ${visits[r.visitor_id]} 次</span>`,
+				r.country && r.country !== 'TW' && `<span class="tag">國外 ${esc(r.country)}</span>`,
+			].filter(Boolean).join('');
+			const who = [DEVICE_TEXT[r.device], r.city, r.source, r.utm_campaign].filter(Boolean).join('・');
+			return `<div class="ev-row"><div class="ev-meta"><b>${r.sent ? '已送出' : `停在${/^第/.test(STOP_TEXT[r.label] || '') ? '' : '「'}${esc(STOP_TEXT[r.label] || r.label)}${/^第/.test(STOP_TEXT[r.label] || '') ? '' : '」'}`}</b><small><span class="num">${when(r.at)}</span>　${esc(who)}</small>${tags}</div>${ans.length ? `<dl class="ev-ans">${ans.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '<p class="dim">打開了，還沒回答</p>'}</div>`;
+		}).join('') + (list.length > 200 ? `<p class="empty">只列最近 200 份，全部請下載 CSV</p>` : '')
+			: `<p class="empty">這段時間沒有${evFilter === 'left' ? '沒送出' : '已送出'}的作答${hidden ? `（另外藏了 ${hidden} 份國外或常訪的）` : ''}</p>`;
+	}
+	document.querySelectorAll('[data-ef]').forEach((b) => b.addEventListener('click', () => {
+		evFilter = b.dataset.ef;
+		document.querySelectorAll('[data-ef]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+		drawEvals();
+	}));
+	$('evAll').addEventListener('change', drawEvals);
+	$('evCsv').addEventListener('click', () => {
+		const fields = Object.keys(EVAL_FIELDS);
+		const head = ['時間', '狀態', '停在', '答了幾題', ...fields.map((k) => EVAL_FIELDS[k]), '有自己打字', '裝置', '城市', '國家', '來源', '廣告活動', '素材', '來過幾次', '訪客編號'];
+		const lines = evalShown().map((r) => [when(r.at), r.sent ? '已送出' : '沒送出', STOP_TEXT[r.label] || r.label, r.value ?? 0, ...fields.map((k) => String(r.props[k] || '').split('|').join('、')), r.props.typed ? '有' : '', DEVICE_TEXT[r.device] || '', r.city, r.country, r.source, r.utm_campaign, r.utm_content, visits[r.visitor_id], String(r.visitor_id).slice(0, 6)]);
+		saveCsv(`小虎評估作答_${evFilter === 'left' ? '沒送出' : '已送出'}`, [head, ...lines]);
+	});
+
 	/* 報名資料 */
 	const when = (iso) => new Date(iso).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' });
 	const clean = (v) => String(v ?? '').replace(/^'/, ''); // 拿掉防公式注入加的單引號
@@ -671,20 +802,22 @@ dialog.m-dlg::backdrop { background: rgb(0 0 0 / .55); backdrop-filter: blur(4px
 	$('mDlg').addEventListener('click', (e) => { if (e.target === $('mDlg')) $('mDlg').close(); });
 	$('appsCsv').addEventListener('click', () => {
 		const cols = [['joined_at', '註冊時間'], ['name', '姓名'], ['nickname', '顯示名稱'], ['school', '學校'], ['dept', '科系年級'], ['email', '聯絡信箱'], ['provider', '登入方式'], ['login_email', '登入帳號信箱'], ['best', '遊戲最高分'], ['video_url', '影片連結'], ['video_at', '交影片時間'], ['ticket', '抽獎券'], ['utm_source', 'utm_source'], ['utm_campaign', 'utm_campaign'], ['utm_content', 'utm_content']];
+		saveCsv('直播新星報名名單', [cols.map((c) => c[1]), ...state.apps.map((r) => cols.map(([k]) => (/_at$/.test(k) ? (r[k] ? when(r[k]) : '') : clean(r[k]))))]);
+	});
+
+	function saveCsv(name, rows) {
 		const cell = (v) => {
 			let t = String(v ?? '');
 			if (/^[=+\-@]/.test(t)) t = "'" + t; // 用 Excel 開也不會被當公式
 			return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 		};
-		const lines = [cols.map((c) => c[1]).join(',')].concat(state.apps.map((r) => cols.map(([k]) => cell(/_at$/.test(k) ? (r[k] ? when(r[k]) : '') : clean(r[k]))).join(',')));
-		const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+		const blob = new Blob(['\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
 		const a = document.createElement('a');
 		a.href = URL.createObjectURL(blob);
-		a.download = `直播新星報名名單_${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' })}.csv`;
+		a.download = `${name}_${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' })}.csv`;
 		a.click();
 		setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-	});
-
+	}
 	function table(head, rows, right) {
 		return `<table class="table"><thead><tr>${head.map((h, i) => `<th class="${right[i] ? 'r' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td class="${right[i] ? 'r' : ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 	}
@@ -763,6 +896,8 @@ dialog.m-dlg::backdrop { background: rgb(0 0 0 / .55); backdrop-filter: blur(4px
 		if (r.event === 'scroll') detail = `${r.value}%`;
 		else if (r.event === 'section_view') detail = `「${sec(r.section)}」`;
 		else if (r.event === 'page_leave') detail = r.value ? `停留 ${dur(r.value)}` : '';
+		else if (r.event === 'eval_progress') detail = `答了 ${r.value ?? 0} 題，停在「${STOP_TEXT[r.label] || r.label}」`;
+		else if (r.event === 'eval_step') detail = `第 ${r.value} 題`;
 		else if (r.event === 'lead_step') detail = `第 ${r.value} 步`;
 		else if (r.label) detail = `「${r.label}」${r.section ? '・' + sec(r.section) : ''}`;
 		const tag = /success/.test(r.event) ? '<span class="tag ok">轉換</span> ' : /error|invalid/.test(r.event) ? '<span class="tag bad">問題</span> ' : r.event === 'cta_click' ? '<span class="tag cta">CTA</span> ' : '';

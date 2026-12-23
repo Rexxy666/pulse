@@ -12,3 +12,7 @@ Rex 所有網站的私人即時數據報表。
 1. 在 AgentCNS-hub 的 `web_sites` 新增一列（id、名稱、網域、寫入金鑰的 sha256）
 2. 把瘋狂賣客官網的 `src/lib/analytics.ts` 和 `src/pages/api/track.ts` 複製過去，`ANALYTICS_SITE` 設成新網站的 id
 3. 報表上方就能切換到新網站
+
+## 小虎評估作答
+
+「瘋狂賣客網站」的「小虎評估作答」卡片直接讀 `web_events` 的 `eval_progress`（官網 `src/lib/eval-progress.ts` 送的），同一個 `run` 以最後一筆為準。預設藏起國外和來過 6 次以上的訪客。題目名稱在 `EVAL_FIELDS`，官網加題目時跟著加。
